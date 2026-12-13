@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Kudos
 ## Notes: Automatically thank players who give you Classic class buffs.
-## Version: 1
+## Version: 2
 
 Kudos.lua

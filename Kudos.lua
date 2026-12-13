@@ -64,8 +64,8 @@ local function ThankCaster(unit)
         return
     end
     recent[guid] = true
-    Trace("Caster found (" .. unit .. "); waiting 2 seconds.")
-    C_Timer.After(2, function()
+    Trace("Caster found (" .. unit .. "); waiting 1 second.")
+    C_Timer.After(1, function()
         if not inCombat and not InCombatLockdown() then
             local target = unit
             local targetGUID = UnitGUID(target)
