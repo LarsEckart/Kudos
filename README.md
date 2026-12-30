@@ -2,7 +2,7 @@
 
 Kudos is a WoW Forever addon that thanks other players for common Classic class buffs, including Mark of the Wild, Arcane Intellect, Fortitude, and paladin blessings.
 
-When WoW identifies the caster, Kudos waits one second and picks a random friendly emote aimed at them. Each caster has a ten-second cooldown after an emote. Kudos skips self-buffs, combat, and casters it can no longer identify.
+When WoW identifies the caster, Kudos waits one second and picks a random friendly emote aimed at them. Casters don't have to be in your party: if no unit token is available, Kudos looks up the caster's name from the aura's caster GUID. Each caster has a ten-second cooldown after an emote. Kudos skips self-buffs, combat, and casters WoW doesn't identify.
 
 ## Install
 

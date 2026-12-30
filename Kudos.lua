@@ -42,15 +42,36 @@ local function IsSecret(value)
     return issecretvalue and issecretvalue(value)
 end
 
-local function ThankCaster(unit)
-    if IsSecret(unit) or not unit then
-        Trace("Skipped: WoW did not identify the caster.")
-        return
+local function CasterGUID(instance, unit)
+    -- An out-of-party caster can have a GUID even when the aura has no sourceUnit.
+    if C_UnitAuras.GetAuraCasterGUID and not IsSecret(instance) and instance then
+        local guid = C_UnitAuras.GetAuraCasterGUID("player", instance)
+        if not IsSecret(guid) and guid then return guid end
     end
-    local guid = UnitGUID(unit)
+    if not IsSecret(unit) and unit then
+        local guid = UnitGUID(unit)
+        if not IsSecret(guid) then return guid end
+    end
+end
+
+local function CasterName(guid)
+    if not GetPlayerInfoByGUID then return end
+    local _, _, _, _, _, name, realm = GetPlayerInfoByGUID(guid)
+    if IsSecret(name) or IsSecret(realm) or not name or name == "" then return end
+    return realm and realm ~= "" and (name .. "-" .. realm) or name
+end
+
+local function MatchingToken(unit, guid)
+    if IsSecret(unit) or not unit then return end
+    local unitGUID = UnitGUID(unit)
+    if not IsSecret(unitGUID) and unitGUID == guid then return unit end
+end
+
+local function ThankCaster(instance, unit)
+    local guid = CasterGUID(instance, unit)
     local playerGUID = UnitGUID("player")
-    if IsSecret(guid) or IsSecret(playerGUID) or not playerGUID or not guid then
-        Trace("Skipped: caster identity unavailable.")
+    if not guid or IsSecret(playerGUID) or not playerGUID then
+        Trace("Skipped: WoW did not identify the caster (no usable aura GUID or source unit).")
         return
     end
     if guid == playerGUID or not guid:match("^Player%-") then
@@ -64,24 +85,21 @@ local function ThankCaster(unit)
         return
     end
     recent[guid] = true
-    Trace("Caster found (" .. unit .. "); waiting 1 second.")
+    Trace("Caster GUID found; waiting 1 second.")
     C_Timer.After(1, function()
         if not inCombat and not InCombatLockdown() then
-            local target = unit
-            local targetGUID = UnitGUID(target)
-            if IsSecret(targetGUID) or targetGUID ~= guid then
-                target = UnitTokenFromGUID and UnitTokenFromGUID(guid)
-                targetGUID = not IsSecret(target) and target and UnitGUID(target)
-            end
             -- The original token (e.g. mouseover) may now point at someone else.
-            if not IsSecret(targetGUID) and targetGUID == guid then
+            local target = MatchingToken(unit, guid)
+                or (UnitTokenFromGUID and MatchingToken(UnitTokenFromGUID(guid), guid))
+                or CasterName(guid)
+            if target then
                 local emote = emotes[math.random(#emotes)]
                 Trace("Requesting " .. emote .. " at " .. target .. ".")
                 DoEmote(emote, target)
                 C_Timer.After(10, function() recent[guid] = nil end)
                 return
             end
-            Trace("Skipped: caster no longer identifiable after the delay.")
+            Trace("Skipped: caster GUID found, but WoW returned no matching unit or character name.")
         else
             Trace("Skipped: entered combat during the delay.")
         end
@@ -116,7 +134,7 @@ local function ScanBuffs(respond)
                 -- Refreshes can extend the expiration without changing the instance ID.
                 if previous == nil or expires > previous then
                     Trace("Detected buff " .. spell .. (previous and " (refreshed)." or " (new)."))
-                    ThankCaster(aura.sourceUnit)
+                    ThankCaster(instance, aura.sourceUnit)
                 end
             end
         end
@@ -157,7 +175,9 @@ SlashCmdList.KUDOS = function(message)
             local name, spell, source = aura.name, aura.spellId, aura.sourceUnit
             if not IsSecret(spell) and spell then
                 local label = not IsSecret(name) and name or "Unknown buff"
-                local caster = not IsSecret(source) and source or "unavailable"
+                local guid = CasterGUID(aura.auraInstanceID, source)
+                local caster = guid and (MatchingToken(source, guid) or CasterName(guid) or "GUID only")
+                    or "unavailable"
                 Report(string.format("%s [%d] — %s; caster: %s", label, spell,
                     buffIDs[spell] and "tracked" or "not tracked", caster))
             end
